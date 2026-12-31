@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.env
+.env.local
+.env.*.local
+artifacts/
+worker/node_modules/
+drizzle/
+*.tsbuildinfo
+.DS_Store
+next-env.d.ts
