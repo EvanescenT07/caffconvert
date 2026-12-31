@@ -1,4 +1,8 @@
+"use client";
+
+import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
+import { motion as motionTokens } from "../tokens";
 
 export interface StepLineItem {
   number: string;
@@ -23,6 +27,8 @@ export function StepLine({
   ariaLabel,
   className,
 }: StepLineProps) {
+  const shouldReduceMotion = useReducedMotion();
+
   return (
     <section
       aria-label={heading ? undefined : ariaLabel}
@@ -52,9 +58,17 @@ export function StepLine({
           const isConnectorActive = isCompleted;
 
           return (
-            <li
+            <motion.li
               key={step.number}
               aria-current={isCurrent ? "step" : undefined}
+              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{
+                duration: shouldReduceMotion ? 0.12 : 0.3,
+                delay: shouldReduceMotion ? 0 : index * 0.06,
+                ease: motionTokens.easeOut,
+              }}
               className="relative flex gap-4 pb-7 last:pb-0 md:flex-col md:gap-4 md:pb-0"
             >
               <div className="relative flex shrink-0 flex-col items-center md:w-full md:flex-row">
@@ -103,7 +117,7 @@ export function StepLine({
                   {step.description}
                 </p>
               </div>
-            </li>
+            </motion.li>
           );
         })}
       </ol>
