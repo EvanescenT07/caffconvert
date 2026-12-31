@@ -1,8 +1,6 @@
-import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { users } from "@/lib/db/schema";
 import { AppError, toErrorResponse } from "@/lib/errors";
 import { setAuthCookies } from "@/lib/security/cookies";
 import { isGmailAddress } from "@/lib/security/jwt";
@@ -60,11 +58,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     const normalizedName = rawName.length > 0 ? rawName : null;
 
     const db = getDb();
-    const [existing] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.email, email))
-      .limit(1);
+    const existing = await db.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
 
     if (existing) {
       throw new AppError(
@@ -79,18 +76,17 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     let created;
     try {
-      created = await db.transaction(async (tx) => {
-        const [inserted] = await tx
-          .insert(users)
-          .values({
+      created = await db.$transaction(async (tx) => {
+        const inserted = await tx.user.create({
+          data: {
             email,
             passwordHash,
             name: normalizedName,
             googleId: null,
             avatarUrl: null,
             lastLoginAt: new Date(),
-          })
-          .returning();
+          },
+        });
 
         const tokens = await issueSessionTokens(tx, inserted);
         return { user: inserted, tokens };

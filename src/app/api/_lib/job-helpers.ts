@@ -1,6 +1,4 @@
-import { eq } from "drizzle-orm";
 import type { DbClient } from "@/lib/db";
-import { platformHealth } from "@/lib/db/schema";
 import { AppError } from "@/lib/errors";
 import { computeRequesterHash, extractClientIp } from "@/lib/security/rate-limit";
 import type {
@@ -33,6 +31,13 @@ const FORMAT_EXTENSIONS: Record<OutputFormat, string> = {
   image: "jpg",
 };
 
+export function toSafeNumber(value: bigint | number | null): number | null {
+  if (value === null) {
+    return null;
+  }
+  return Number(value);
+}
+
 export function assertFormatAndQualityAllowed(
   platform: Platform,
   outputFormat: OutputFormat,
@@ -53,14 +58,13 @@ export async function assertPlatformEnabled(
   db: DbClient,
   platform: Platform
 ): Promise<void> {
-  const [row] = await db
-    .select({
-      isEnabled: platformHealth.isEnabled,
-      statusNote: platformHealth.statusNote,
-    })
-    .from(platformHealth)
-    .where(eq(platformHealth.platform, platform))
-    .limit(1);
+  const row = await db.platformHealth.findUnique({
+    where: { platform },
+    select: {
+      isEnabled: true,
+      statusNote: true,
+    },
+  });
 
   if (row && !row.isEnabled) {
     throw new AppError(

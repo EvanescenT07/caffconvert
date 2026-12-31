@@ -1,7 +1,5 @@
-import { and, eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
-import { conversionJobs } from "@/lib/db/schema";
 import { AppError, isAppError, toErrorResponse } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { signDownloadToken } from "@/lib/security/jwt";
@@ -35,17 +33,13 @@ export async function POST(
     assertValidUuid(id);
 
     const db = getDb();
-    const [job] = await db
-      .select()
-      .from(conversionJobs)
-      .where(
-        and(
-          eq(conversionJobs.id, id),
-          eq(conversionJobs.userId, session.sub),
-          eq(conversionJobs.isHidden, false)
-        )
-      )
-      .limit(1);
+    const job = await db.conversionJob.findFirst({
+      where: {
+        id,
+        userId: session.sub,
+        isHidden: false,
+      },
+    });
 
     if (!job) {
       throw new AppError("NOT_FOUND", 404, "History item not found.");
@@ -79,9 +73,8 @@ export async function POST(
       isAuthenticated: true,
     });
 
-    const [clonedJob] = await db
-      .insert(conversionJobs)
-      .values({
+    const clonedJob = await db.conversionJob.create({
+      data: {
         userId: session.sub,
         platform: job.platform,
         sourceUrl: job.sourceUrl,
@@ -94,8 +87,9 @@ export async function POST(
         status: "queued",
         progressPct: 0,
         requesterHash,
-      })
-      .returning({ id: conversionJobs.id });
+      },
+      select: { id: true },
+    });
 
     try {
       await dispatchWorkerJob({
@@ -114,15 +108,14 @@ export async function POST(
         : "Media worker is unavailable.";
 
       try {
-        await db
-          .update(conversionJobs)
-          .set({
+        await db.conversionJob.update({
+          where: { id: clonedJob.id },
+          data: {
             status: "failed",
             errorCode,
             errorMessage,
-            updatedAt: new Date(),
-          })
-          .where(eq(conversionJobs.id, clonedJob.id));
+          },
+        });
       } catch (updateError) {
         logger.warn(
           "Failed marking reconvert job as failed after worker error",

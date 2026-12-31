@@ -1,8 +1,6 @@
-import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { conversionJobs } from "@/lib/db/schema";
 import { AppError, isAppError, toErrorResponse } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { getSessionFromRequest } from "@/lib/security/cookies";
@@ -64,9 +62,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       isAuthenticated: session !== null,
     });
 
-    const [createdJob] = await db
-      .insert(conversionJobs)
-      .values({
+    const createdJob = await db.conversionJob.create({
+      data: {
         userId: session?.sub ?? null,
         platform: parsed.data.platform,
         sourceUrl: validated.normalizedUrl,
@@ -79,8 +76,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         status: "queued",
         progressPct: 0,
         requesterHash,
-      })
-      .returning({ id: conversionJobs.id });
+      },
+      select: { id: true },
+    });
 
     try {
       await dispatchWorkerJob({
@@ -99,15 +97,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         : "Media worker is unavailable.";
 
       try {
-        await db
-          .update(conversionJobs)
-          .set({
+        await db.conversionJob.update({
+          where: { id: createdJob.id },
+          data: {
             status: "failed",
             errorCode,
             errorMessage,
-            updatedAt: new Date(),
-          })
-          .where(eq(conversionJobs.id, createdJob.id));
+          },
+        });
       } catch (updateError) {
         logger.warn(
           "Failed marking job as failed after worker dispatch error",

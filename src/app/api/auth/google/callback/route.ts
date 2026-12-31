@@ -1,7 +1,5 @@
-import { eq, or } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb, isDatabaseConfigured } from "@/lib/db";
-import { users } from "@/lib/db/schema";
 import { isAppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import {
@@ -100,12 +98,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const db = getDb();
     const now = new Date();
-    const result = await db.transaction(async (tx) => {
-      const existingRows = await tx
-        .select()
-        .from(users)
-        .where(or(eq(users.googleId, identity.sub), eq(users.email, normalizedEmail)))
-        .limit(2);
+    const result = await db.$transaction(async (tx) => {
+      const existingRows = await tx.user.findMany({
+        where: {
+          OR: [{ googleId: identity.sub }, { email: normalizedEmail }],
+        },
+        take: 2,
+      });
 
       const matchedByGoogleId = existingRows.find(
         (row) => row.googleId === identity.sub
@@ -116,16 +115,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
       let activeUser;
       if (matchedByGoogleId) {
-        const [updated] = await tx
-          .update(users)
-          .set({
+        activeUser = await tx.user.update({
+          where: { id: matchedByGoogleId.id },
+          data: {
             name: identity.name ?? matchedByGoogleId.name,
             avatarUrl: identity.picture ?? matchedByGoogleId.avatarUrl,
             lastLoginAt: now,
-          })
-          .where(eq(users.id, matchedByGoogleId.id))
-          .returning();
-        activeUser = updated;
+          },
+        });
       } else if (matchedByEmail) {
         if (
           matchedByEmail.googleId !== null &&
@@ -136,30 +133,26 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           });
           return { kind: "conflict" as const };
         }
-        const [linked] = await tx
-          .update(users)
-          .set({
+        activeUser = await tx.user.update({
+          where: { id: matchedByEmail.id },
+          data: {
             googleId: identity.sub,
             name: identity.name ?? matchedByEmail.name,
             avatarUrl: identity.picture ?? matchedByEmail.avatarUrl,
             lastLoginAt: now,
-          })
-          .where(eq(users.id, matchedByEmail.id))
-          .returning();
-        activeUser = linked;
+          },
+        });
       } else {
-        const [inserted] = await tx
-          .insert(users)
-          .values({
+        activeUser = await tx.user.create({
+          data: {
             googleId: identity.sub,
             email: normalizedEmail,
             passwordHash: null,
             name: identity.name,
             avatarUrl: identity.picture,
             lastLoginAt: now,
-          })
-          .returning();
-        activeUser = inserted;
+          },
+        });
       }
 
       const tokens = await issueSessionTokens(tx, activeUser);

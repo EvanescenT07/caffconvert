@@ -1,7 +1,7 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
-import type { DbClient } from "@/lib/db";
-import { refreshTokens, users } from "@/lib/db/schema";
+import type { User } from "@/generated/prisma/client";
+import { Prisma, type DbClient, type DbTransaction } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { getSessionFromRequest, hashToken } from "@/lib/security/cookies";
 import { signAccessToken, signRefreshToken } from "@/lib/security/jwt";
@@ -11,20 +11,19 @@ const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type DbOrTransaction =
-  | DbClient
-  | Parameters<Parameters<DbClient["transaction"]>[0]>[0];
+export type DbOrTransaction = DbClient | DbTransaction;
 
-export interface SafeUserRow {
-  id: string;
-  email: string;
-  name: string | null;
-  avatarUrl: string | null;
-  googleId: string | null;
-  passwordHash: string | null;
-  createdAt: Date;
-  lastLoginAt: Date;
-}
+export type SafeUserRow = Pick<
+  User,
+  | "id"
+  | "email"
+  | "name"
+  | "avatarUrl"
+  | "googleId"
+  | "passwordHash"
+  | "createdAt"
+  | "lastLoginAt"
+>;
 
 export interface IssuedTokens {
   accessToken: string;
@@ -123,7 +122,7 @@ export async function requireSession(request: NextRequest): Promise<AuthSession>
 
 export async function issueSessionTokens(
   executor: DbOrTransaction,
-  user: Pick<typeof users.$inferSelect, "id" | "email">
+  user: Pick<User, "id" | "email">
 ): Promise<IssuedTokens> {
   const jti = randomUUID();
   const [accessToken, refreshToken] = await Promise.all([
@@ -131,24 +130,32 @@ export async function issueSessionTokens(
     signRefreshToken({ sub: user.id, email: user.email, jti }),
   ]);
 
-  await executor.insert(refreshTokens).values({
-    userId: user.id,
-    tokenHash: hashToken(refreshToken),
-    expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+  await executor.refreshToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hashToken(refreshToken),
+      expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+    },
   });
 
   return { accessToken, refreshToken };
 }
 
 export function isUniqueViolation(error: unknown): boolean {
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+    return true;
+  }
   if (typeof error !== "object" || error === null) {
     return false;
   }
-  if ("code" in error && error.code === "23505") {
+  if ("code" in error && (error.code === "P2002" || error.code === "23505")) {
     return true;
   }
   if ("cause" in error && typeof error.cause === "object" && error.cause !== null) {
-    return "code" in error.cause && error.cause.code === "23505";
+    return (
+      "code" in error.cause &&
+      (error.cause.code === "P2002" || error.cause.code === "23505")
+    );
   }
   return false;
 }

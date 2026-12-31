@@ -1,7 +1,5 @@
-import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
-import { conversionJobs } from "@/lib/db/schema";
 import { AppError, toErrorResponse } from "@/lib/errors";
 import { getSessionFromRequest } from "@/lib/security/cookies";
 import { verifyDownloadToken } from "@/lib/security/jwt";
@@ -40,20 +38,19 @@ export async function GET(
 
     const session = await getSessionFromRequest(request);
     const db = getDb();
-    const [job] = await db
-      .select({
-        id: conversionJobs.id,
-        userId: conversionJobs.userId,
-        title: conversionJobs.title,
-        outputFormat: conversionJobs.outputFormat,
-        status: conversionJobs.status,
-        storageKey: conversionJobs.storageKey,
-        requesterHash: conversionJobs.requesterHash,
-        expiresAt: conversionJobs.expiresAt,
-      })
-      .from(conversionJobs)
-      .where(eq(conversionJobs.id, id))
-      .limit(1);
+    const job = await db.conversionJob.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        userId: true,
+        title: true,
+        outputFormat: true,
+        status: true,
+        storageKey: true,
+        requesterHash: true,
+        expiresAt: true,
+      },
+    });
 
     if (!job) {
       throw new AppError("NOT_FOUND", 404, "Conversion job not found.");

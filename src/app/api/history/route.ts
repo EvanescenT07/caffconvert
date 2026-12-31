@@ -1,7 +1,5 @@
-import { and, count, desc, eq, ilike, or, type SQL } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
-import { getDb } from "@/lib/db";
-import { conversionJobs } from "@/lib/db/schema";
+import { getDb, type Prisma } from "@/lib/db";
 import { AppError, toErrorResponse } from "@/lib/errors";
 import type { HistoryItem, OutputFormat, Platform } from "@/lib/types/domain";
 import {
@@ -11,6 +9,7 @@ import {
 import {
   isJobActiveAndDownloadable,
   resolveEffectiveStatus,
+  toSafeNumber,
 } from "@/app/api/_lib/job-helpers";
 
 const VALID_PLATFORMS = new Set<Platform>([
@@ -35,10 +34,6 @@ function parsePositiveInt(
   return Math.min(parsed, max);
 }
 
-function escapeIlikePattern(value: string): string {
-  return value.replace(/[\\%_]/g, "\\$&");
-}
-
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const session = await requireSession(request);
@@ -50,67 +45,62 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const formatParam = params.get("format")?.trim() ?? "all";
     const queryParam = params.get("q")?.trim() ?? "";
 
-    const filters: SQL[] = [
-      eq(conversionJobs.userId, session.sub),
-      eq(conversionJobs.isHidden, false),
-    ];
+    const where: Prisma.ConversionJobWhereInput = {
+      userId: session.sub,
+      isHidden: false,
+    };
 
     if (platformParam !== "all") {
       if (!VALID_PLATFORMS.has(platformParam as Platform)) {
         throw new AppError("VALIDATION_ERROR", 400, "Invalid platform filter.");
       }
-      filters.push(eq(conversionJobs.platform, platformParam as Platform));
+      where.platform = platformParam as Platform;
     }
 
     if (formatParam !== "all") {
       if (!VALID_FORMATS.has(formatParam as OutputFormat)) {
         throw new AppError("VALIDATION_ERROR", 400, "Invalid format filter.");
       }
-      filters.push(eq(conversionJobs.outputFormat, formatParam as OutputFormat));
+      where.outputFormat = formatParam as OutputFormat;
     }
 
     if (queryParam.length > 0) {
-      const pattern = `%${escapeIlikePattern(queryParam.slice(0, 120))}%`;
-      const searchFilter = or(
-        ilike(conversionJobs.title, pattern),
-        ilike(conversionJobs.sourceUrl, pattern)
-      );
-      if (searchFilter) {
-        filters.push(searchFilter);
-      }
+      const searchText = queryParam.slice(0, 120);
+      where.OR = [
+        { title: { contains: searchText, mode: "insensitive" } },
+        { sourceUrl: { contains: searchText, mode: "insensitive" } },
+      ];
     }
 
     const db = getDb();
-    const whereClause = and(...filters);
-    const offset = (page - 1) * limit;
+    const skip = (page - 1) * limit;
 
-    const [totalResult, rows] = await Promise.all([
-      db.select({ total: count() }).from(conversionJobs).where(whereClause),
-      db
-        .select({
-          id: conversionJobs.id,
-          platform: conversionJobs.platform,
-          sourceUrl: conversionJobs.sourceUrl,
-          sourceId: conversionJobs.sourceId,
-          title: conversionJobs.title,
-          thumbnailUrl: conversionJobs.thumbnailUrl,
-          durationSec: conversionJobs.durationSec,
-          outputFormat: conversionJobs.outputFormat,
-          quality: conversionJobs.quality,
-          status: conversionJobs.status,
-          storageKey: conversionJobs.storageKey,
-          fileSizeBytes: conversionJobs.fileSizeBytes,
-          createdAt: conversionJobs.createdAt,
-          expiresAt: conversionJobs.expiresAt,
-        })
-        .from(conversionJobs)
-        .where(whereClause)
-        .orderBy(desc(conversionJobs.createdAt))
-        .limit(limit)
-        .offset(offset),
+    const [total, rows] = await Promise.all([
+      db.conversionJob.count({ where }),
+      db.conversionJob.findMany({
+        where,
+        select: {
+          id: true,
+          platform: true,
+          sourceUrl: true,
+          sourceId: true,
+          title: true,
+          thumbnailUrl: true,
+          durationSec: true,
+          outputFormat: true,
+          quality: true,
+          status: true,
+          storageKey: true,
+          fileSizeBytes: true,
+          createdAt: true,
+          expiresAt: true,
+        },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
     ]);
 
-    const total = Number(totalResult[0]?.total ?? 0);
     const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
     const nowMs = Date.now();
 
@@ -125,7 +115,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       outputFormat: row.outputFormat,
       quality: row.quality,
       status: resolveEffectiveStatus(row.status, row.expiresAt, nowMs),
-      fileSizeBytes: row.fileSizeBytes,
+      fileSizeBytes: toSafeNumber(row.fileSizeBytes),
       createdAt: row.createdAt.toISOString(),
       expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
       canInstantRedownload: isJobActiveAndDownloadable(
