@@ -5,7 +5,7 @@ node_modules/
 .env.*.local
 artifacts/
 worker/node_modules/
-drizzle/
+src/generated/prisma/
 *.tsbuildinfo
 .DS_Store
 next-env.d.ts
