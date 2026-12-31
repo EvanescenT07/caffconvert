@@ -1,47 +1,60 @@
-import { sql } from "drizzle-orm";
-import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import * as schema from "@/lib/db/schema";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 
-export type DbClient = PostgresJsDatabase<typeof schema>;
+export { Prisma };
+export type DbClient = PrismaClient;
+export type DbTransaction = Prisma.TransactionClient;
 
-interface GlobalDbCache {
-  sqlClient?: postgres.Sql;
-  drizzleDb?: DbClient;
+interface GlobalPrismaCache {
+  client?: PrismaClient;
 }
 
-const globalForDb = globalThis as typeof globalThis & { __caffconvertDb?: GlobalDbCache };
+const globalForPrisma = globalThis as typeof globalThis & {
+  __caffconvertPrisma?: GlobalPrismaCache;
+};
+
+export function resolveRuntimeDatabaseUrl(): string | null {
+  const candidates = [
+    process.env.DATABASE_URL_POOLED,
+    process.env.PRISMA_DATABASE_URL,
+    process.env.POSTGRES_URL,
+    process.env.DATABASE_URL,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim().length > 0) {
+      return candidate.trim();
+    }
+  }
+  return null;
+}
 
 export function isDatabaseConfigured(): boolean {
-  const url = process.env.DATABASE_URL;
-  return typeof url === "string" && url.trim().length > 0;
+  return resolveRuntimeDatabaseUrl() !== null;
 }
 
 export function getDb(): DbClient {
-  if (!isDatabaseConfigured()) {
-    throw new AppError("CONFIG_MISSING", 500, "DATABASE_URL is not configured.");
+  const connectionString = resolveRuntimeDatabaseUrl();
+  if (!connectionString) {
+    throw new AppError("CONFIG_MISSING", 500, "Prisma Postgres connection URL is not configured.");
   }
 
-  if (!globalForDb.__caffconvertDb) {
-    globalForDb.__caffconvertDb = {};
+  if (!globalForPrisma.__caffconvertPrisma) {
+    globalForPrisma.__caffconvertPrisma = {};
   }
 
-  if (!globalForDb.__caffconvertDb.drizzleDb) {
-    const connectionString = process.env.DATABASE_URL!.trim();
-    // Disable prepared statements for compatibility with serverless Postgres transaction poolers.
-    const sqlClient = postgres(connectionString, {
-      prepare: false,
+  if (!globalForPrisma.__caffconvertPrisma.client) {
+    const adapter = new PrismaPg({
+      connectionString,
       max: 5,
-      idle_timeout: 20,
-      connect_timeout: 10,
+      idleTimeoutMillis: 20_000,
+      connectionTimeoutMillis: 10_000,
     });
-    globalForDb.__caffconvertDb.sqlClient = sqlClient;
-    globalForDb.__caffconvertDb.drizzleDb = drizzle(sqlClient, { schema });
+    globalForPrisma.__caffconvertPrisma.client = new PrismaClient({ adapter });
   }
 
-  return globalForDb.__caffconvertDb.drizzleDb;
+  return globalForPrisma.__caffconvertPrisma.client;
 }
 
 export async function checkDbConnection(): Promise<"connected" | "unavailable" | "unconfigured"> {
@@ -51,7 +64,7 @@ export async function checkDbConnection(): Promise<"connected" | "unavailable" |
 
   try {
     const db = getDb();
-    await db.execute(sql`SELECT 1`);
+    await db.$queryRaw`SELECT 1`;
     return "connected";
   } catch (error) {
     logger.warn("Database health check failed", undefined, error);
