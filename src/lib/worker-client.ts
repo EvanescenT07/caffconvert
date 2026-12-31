@@ -4,14 +4,15 @@ import { logger } from "@/lib/logger";
 import { signWorkerServiceToken } from "@/lib/security/jwt";
 import type { MetadataResponse, OutputFormat, Platform } from "@/lib/types/domain";
 
-const METADATA_TIMEOUT_MS = 25_000;
-const DISPATCH_TIMEOUT_MS = 15_000;
+const METADATA_TIMEOUT_MS = 45_000;
+const DISPATCH_TIMEOUT_MS = 285_000;
 const CANCEL_TIMEOUT_MS = 10_000;
 
 const FORWARDED_WORKER_ERROR_CODES = new Set<ErrorCode>([
   "INVALID_URL",
   "UNSUPPORTED_OR_PRIVATE",
   "DURATION_EXCEEDED",
+  "FILE_TOO_LARGE",
   "RATE_LIMITED",
   "PLATFORM_DISABLED",
   "VALIDATION_ERROR",
