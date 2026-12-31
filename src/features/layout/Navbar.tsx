@@ -2,6 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { List, SignOut, X } from "@phosphor-icons/react";
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -23,6 +24,7 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const handleMobileLogout = async () => {
@@ -59,13 +61,25 @@ export function Navbar() {
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "inline-flex min-h-11 items-center rounded-[10px] px-3 text-sm font-semibold whitespace-nowrap transition-colors",
+                  "relative inline-flex min-h-11 items-center rounded-[10px] px-3 text-sm font-semibold whitespace-nowrap transition-colors",
                   isActive
                     ? "text-[color:var(--accent-text)]"
                     : "text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--text-primary)]"
                 )}
               >
                 {item.label}
+                {isActive ? (
+                  <motion.span
+                    layoutId="navbar-active-indicator"
+                    aria-hidden="true"
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0.01 }
+                        : { type: "spring", stiffness: 420, damping: 34 }
+                    }
+                    className="pointer-events-none absolute inset-x-3 bottom-1 h-0.5 rounded-full bg-[color:var(--accent-primary)]"
+                  />
+                ) : null}
               </Link>
             );
           })}
@@ -100,8 +114,8 @@ export function Navbar() {
             </Dialog.Trigger>
 
             <Dialog.Portal>
-              <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
-              <Dialog.Content className="fixed inset-y-0 right-0 z-50 flex w-[min(320px,100vw)] flex-col border-l border-[color:var(--border-subtle)] bg-[color:var(--surface-solid)] p-5 shadow-[-12px_0_32px_rgba(0,0,0,0.22)] focus:outline-none">
+              <Dialog.Overlay className="cc-overlay fixed inset-0 z-50 bg-black/45" />
+              <Dialog.Content className="cc-drawer-right fixed inset-y-0 right-0 z-50 flex w-[min(320px,100vw)] flex-col border-l border-[color:var(--border-subtle)] bg-[color:var(--surface-solid)] p-5 shadow-[-12px_0_32px_rgba(0,0,0,0.22)] focus:outline-none">
                 <div className="flex items-center justify-between border-b border-[color:var(--border-subtle)] pb-4">
                   <Dialog.Title className="text-base font-bold text-[color:var(--text-primary)]">
                     {id.brand.name}

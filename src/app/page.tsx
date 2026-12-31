@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { MotionReveal } from "@/design-system/components/MotionReveal";
 import { StepLine } from "@/design-system/components/StepLine";
 import { ConverterCard } from "@/features/converter/ConverterCard";
 import { OperationalFaq } from "@/features/faq/OperationalFaq";
@@ -30,9 +31,11 @@ export default function HomePage() {
           </p>
         </div>
 
-        <Suspense fallback={<ConverterCardFallback />}>
-          <ConverterCard />
-        </Suspense>
+        <MotionReveal immediate delay={0.07} y={10}>
+          <Suspense fallback={<ConverterCardFallback />}>
+            <ConverterCard />
+          </Suspense>
+        </MotionReveal>
       </section>
 
       <div className="border-t border-[color:var(--border-subtle)] py-14 sm:py-20">

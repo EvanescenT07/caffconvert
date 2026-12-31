@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, EnvelopeSimple, Eye, EyeSlash, Lock, User, WarningCircle } from "@phosphor-icons/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -48,6 +49,7 @@ function GoogleMark() {
 export function AuthFormCard({ mode }: AuthFormCardProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const shouldReduceMotion = useReducedMotion();
   const { loginWithPassword, registerWithPassword, refreshSession } = useAuth();
 
   const isRegister = mode === "register";
@@ -172,7 +174,15 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
       : `${isRegister ? "/login" : "/register"}?next=${encodeURIComponent(safeNext)}`;
 
   return (
-    <div className="mx-auto w-full max-w-[440px] min-w-0">
+    <motion.div
+      initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: shouldReduceMotion ? 0.12 : 0.28,
+        ease: [0.22, 1, 0.36, 1],
+      }}
+      className="mx-auto w-full max-w-[440px] min-w-0"
+    >
       <GlassCard layer={2} as="section" className="p-6 sm:p-8">
         <div className="space-y-1.5">
           <h1 className="text-[clamp(1.5rem,3vw,1.75rem)] font-bold leading-[1.2] tracking-[-0.025em] text-[color:var(--text-primary)]">
@@ -189,15 +199,29 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
           </div>
         ) : (
           <div className="mt-6 space-y-5">
-            {activeError ? (
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-[12px] border border-[color:var(--status-error-fg)]/35 bg-[color:var(--status-error-bg)] px-3.5 py-3 text-sm font-medium text-[color:var(--status-error-fg)]"
-              >
-                <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
-                <span className="min-w-0 break-words">{activeError}</span>
-              </div>
-            ) : null}
+            <AnimatePresence mode="wait">
+              {activeError ? (
+                <motion.div
+                  key={activeError}
+                  role="alert"
+                  initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, x: 0 }}
+                  animate={
+                    shouldReduceMotion
+                      ? { opacity: 1 }
+                      : { opacity: 1, x: [0, -6, 6, -4, 4, 0] }
+                  }
+                  exit={{ opacity: 0 }}
+                  transition={{
+                    duration: shouldReduceMotion ? 0.12 : 0.32,
+                    ease: "easeInOut",
+                  }}
+                  className="flex items-start gap-2.5 rounded-[12px] border border-[color:var(--status-error-fg)]/35 bg-[color:var(--status-error-bg)] px-3.5 py-3 text-sm font-medium text-[color:var(--status-error-fg)]"
+                >
+                  <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+                  <span className="min-w-0 break-words">{activeError}</span>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
 
             <a
               href={googleHref}
@@ -369,6 +393,6 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
           <span>{id.auth.backToHome}</span>
         </Link>
       </div>
-    </div>
+    </motion.div>
   );
 }

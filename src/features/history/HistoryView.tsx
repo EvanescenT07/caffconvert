@@ -15,6 +15,7 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -122,6 +123,7 @@ function ItemThumbnail({ src, title }: { src: string | null; title: string | nul
 
 export function HistoryView() {
   const router = useRouter();
+  const shouldReduceMotion = useReducedMotion();
   const { user, isLoading: authLoading, refreshSession } = useAuth();
 
   const [searchInput, setSearchInput] = useState("");
@@ -577,8 +579,19 @@ export function HistoryView() {
         </p>
       </div>
 
-      {reconvertJob ? (
-        <div className="space-y-3 rounded-[14px] border border-[color:var(--border-control)] bg-[color:var(--surface-solid)] p-4">
+      <AnimatePresence>
+        {reconvertJob ? (
+          <motion.div
+            key={reconvertJob.jobId}
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+            transition={{
+              duration: shouldReduceMotion ? 0.12 : 0.22,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            className="space-y-3 rounded-[14px] border border-[color:var(--border-control)] bg-[color:var(--surface-solid)] p-4"
+          >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 space-y-1">
               <StatusBadge
@@ -659,8 +672,9 @@ export function HistoryView() {
               {reconvertJob.errorMessage}
             </p>
           ) : null}
-        </div>
-      ) : null}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       <div className="flex flex-col gap-3 rounded-[14px] border border-[color:var(--border-subtle)] bg-[color:var(--surface-solid)] p-4 md:flex-row md:items-end">
         <div className="min-w-0 flex-1">
@@ -869,15 +883,22 @@ export function HistoryView() {
       ) : (
         <>
           <div className="space-y-3 md:hidden">
-            {items.map((item) => {
+            {items.map((item, index) => {
               const remainingMinutes = item.canInstantRedownload
                 ? formatRelativeMinutes(item.expiresAt, fetchedAtMs)
                 : null;
               const isActiveAction = busyItemId === item.id;
 
               return (
-                <article
+                <motion.article
                   key={item.id}
+                  initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: shouldReduceMotion ? 0.12 : 0.22,
+                    delay: shouldReduceMotion ? 0 : Math.min(index, 6) * 0.03,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
                   className="space-y-3 rounded-[14px] border border-[color:var(--border-subtle)] bg-[color:var(--surface-solid)] p-4"
                 >
                   <div className="flex items-start gap-3">
@@ -943,7 +964,7 @@ export function HistoryView() {
                       <Trash size={16} aria-hidden="true" />
                     </Button>
                   </div>
-                </article>
+                </motion.article>
               );
             })}
           </div>
@@ -973,14 +994,24 @@ export function HistoryView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[color:var(--border-subtle)]">
-                {items.map((item) => {
+                {items.map((item, index) => {
                   const remainingMinutes = item.canInstantRedownload
                     ? formatRelativeMinutes(item.expiresAt, fetchedAtMs)
                     : null;
                   const isActiveAction = busyItemId === item.id;
 
                   return (
-                    <tr key={item.id} className="align-middle">
+                    <motion.tr
+                      key={item.id}
+                      initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: shouldReduceMotion ? 0.12 : 0.22,
+                        delay: shouldReduceMotion ? 0 : Math.min(index, 6) * 0.03,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      className="align-middle"
+                    >
                       <td className="px-4 py-3">
                         <div className="flex max-w-[340px] min-w-0 items-center gap-3">
                           <ItemThumbnail src={item.thumbnailUrl} title={item.title} />
@@ -1040,7 +1071,7 @@ export function HistoryView() {
                           </Button>
                         </div>
                       </td>
-                    </tr>
+                    </motion.tr>
                   );
                 })}
               </tbody>
@@ -1088,8 +1119,8 @@ export function HistoryView() {
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-[16px] border border-[color:var(--border-subtle)] bg-[color:var(--surface-solid)] p-6 shadow-[0_20px_48px_-16px_rgba(0,0,0,0.4)] focus:outline-none">
+          <Dialog.Overlay className="cc-overlay fixed inset-0 z-50 bg-black/45" />
+          <Dialog.Content className="cc-dialog-panel fixed top-1/2 left-1/2 z-50 w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-[16px] border border-[color:var(--border-subtle)] bg-[color:var(--surface-solid)] p-6 shadow-[0_20px_48px_-16px_rgba(0,0,0,0.4)] focus:outline-none">
             <Dialog.Title className="text-base font-bold text-[color:var(--text-primary)]">
               {id.history.deleteDialog.title}
             </Dialog.Title>
