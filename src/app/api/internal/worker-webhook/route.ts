@@ -26,7 +26,7 @@ const workerWebhookSchema = z.object({
   stage: z.string().max(64).optional(),
   title: z.string().max(500).optional(),
   thumbnailUrl: z.string().max(2048).optional(),
-  durationSec: z.number().int().min(0).max(86_400).optional(),
+  durationSec: z.number().int().min(0).optional(),
   fileSizeBytes: z.number().int().min(0).optional(),
   storageKey: z.string().max(512).optional(),
   errorCode: z.string().max(64).optional(),
