@@ -1,8 +1,6 @@
-import { and, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb } from "@/lib/db";
-import { conversionJobs } from "@/lib/db/schema";
+import { getDb, type Prisma } from "@/lib/db";
 import { AppError, toErrorResponse } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { verifyWorkerWebhookToken } from "@/lib/security/jwt";
@@ -28,7 +26,7 @@ const workerWebhookSchema = z.object({
   stage: z.string().max(64).optional(),
   title: z.string().max(500).optional(),
   thumbnailUrl: z.string().max(2048).optional(),
-  durationSec: z.number().int().min(0).max(86_400).optional(),
+  durationSec: z.number().int().min(0).optional(),
   fileSizeBytes: z.number().int().min(0).optional(),
   storageKey: z.string().max(512).optional(),
   errorCode: z.string().max(64).optional(),
@@ -79,15 +77,14 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     const db = getDb();
-    const [existing] = await db
-      .select({
-        id: conversionJobs.id,
-        status: conversionJobs.status,
-        progressPct: conversionJobs.progressPct,
-      })
-      .from(conversionJobs)
-      .where(eq(conversionJobs.id, payload.jobId))
-      .limit(1);
+    const existing = await db.conversionJob.findUnique({
+      where: { id: payload.jobId },
+      select: {
+        id: true,
+        status: true,
+        progressPct: true,
+      },
+    });
 
     if (!existing) {
       throw new AppError("NOT_FOUND", 404, "Target conversion job not found.");
@@ -112,10 +109,9 @@ export async function POST(request: Request): Promise<NextResponse> {
         ? 100
         : Math.max(existing.progressPct, roundedPct);
 
-    const updateFields: Partial<typeof conversionJobs.$inferInsert> = {
+    const updateFields: Prisma.ConversionJobUpdateManyMutationInput = {
       status: payload.status,
       progressPct: nextProgress,
-      updatedAt: new Date(),
     };
 
     if (payload.title !== undefined && payload.title.trim().length > 0) {
@@ -131,7 +127,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       updateFields.durationSec = payload.durationSec;
     }
     if (payload.fileSizeBytes !== undefined) {
-      updateFields.fileSizeBytes = payload.fileSizeBytes;
+      updateFields.fileSizeBytes = BigInt(payload.fileSizeBytes);
     }
     if (payload.status === "completed" && payload.storageKey) {
       updateFields.storageKey = payload.storageKey;
@@ -144,18 +140,15 @@ export async function POST(request: Request): Promise<NextResponse> {
       updateFields.errorMessage = payload.errorMessage ?? null;
     }
 
-    const [updated] = await db
-      .update(conversionJobs)
-      .set(updateFields)
-      .where(
-        and(
-          eq(conversionJobs.id, payload.jobId),
-          inArray(conversionJobs.status, ["queued", "processing"])
-        )
-      )
-      .returning({ id: conversionJobs.id });
+    const updated = await db.conversionJob.updateMany({
+      where: {
+        id: payload.jobId,
+        status: { in: ["queued", "processing"] },
+      },
+      data: updateFields,
+    });
 
-    if (!updated) {
+    if (updated.count === 0) {
       return NextResponse.json(
         { ok: true, ignored: true },
         { status: 200, headers: NO_STORE_HEADERS }

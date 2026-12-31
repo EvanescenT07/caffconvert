@@ -4,6 +4,7 @@ import "../design-system/theme.css";
 import { fontVariables } from "@/design-system/typography";
 import { Footer } from "@/features/layout/Footer";
 import { Navbar } from "@/features/layout/Navbar";
+import { PageTransition } from "@/features/layout/PageTransition";
 import { Providers } from "@/features/layout/Providers";
 import { id } from "@/lib/i18n/id";
 
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Providers>
           <Navbar />
           <main id="main-content" tabIndex={-1} className="flex-1 overflow-x-clip">
-            {children}
+            <PageTransition>{children}</PageTransition>
           </main>
           <Footer />
         </Providers>

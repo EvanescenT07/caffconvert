@@ -13,6 +13,8 @@ import { requestWorkerMetadata } from "@/lib/worker-client";
 import { NO_STORE_HEADERS, parseJsonBody } from "@/app/api/_lib/auth-helpers";
 import { assertPlatformEnabled } from "@/app/api/_lib/job-helpers";
 
+export const maxDuration = 60;
+
 const metadataRequestSchema = z.object({
   url: z.string().trim().min(1).max(2048),
 });

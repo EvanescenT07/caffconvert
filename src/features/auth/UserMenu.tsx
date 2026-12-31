@@ -89,7 +89,7 @@ export function UserMenu({ className }: { className?: string }) {
         <DropdownMenu.Content
           align="end"
           sideOffset={8}
-          className="z-50 min-w-[240px] max-w-[280px] rounded-[14px] border border-[color:var(--border-subtle)] bg-[color:var(--surface-solid)] p-1.5 text-[color:var(--text-primary)] shadow-[0_14px_32px_-12px_rgba(15,17,22,0.28)]"
+          className="cc-popover z-50 min-w-[240px] max-w-[280px] rounded-[14px] border border-[color:var(--border-subtle)] bg-[color:var(--surface-solid)] p-1.5 text-[color:var(--text-primary)] shadow-[0_14px_32px_-12px_rgba(15,17,22,0.28)]"
         >
           <div className="border-b border-[color:var(--border-subtle)] px-3 py-2.5">
             {user.name ? (

@@ -1,7 +1,5 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb, isDatabaseConfigured } from "@/lib/db";
-import { refreshTokens } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
 import {
   REFRESH_COOKIE_NAME,
@@ -16,15 +14,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (rawToken && isDatabaseConfigured()) {
     try {
       const db = getDb();
-      await db
-        .update(refreshTokens)
-        .set({ revokedAt: new Date() })
-        .where(
-          and(
-            eq(refreshTokens.tokenHash, hashToken(rawToken)),
-            isNull(refreshTokens.revokedAt)
-          )
-        );
+      await db.refreshToken.updateMany({
+        where: {
+          tokenHash: hashToken(rawToken),
+          revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+      });
     } catch (error) {
       logger.warn("Failed revoking refresh token during logout", undefined, error);
     }

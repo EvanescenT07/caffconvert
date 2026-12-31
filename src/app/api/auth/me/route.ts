@@ -1,7 +1,5 @@
-import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
-import { users } from "@/lib/db/schema";
 import { toErrorResponse } from "@/lib/errors";
 import { clearAuthCookies } from "@/lib/security/cookies";
 import {
@@ -14,20 +12,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const session = await requireSession(request);
     const db = getDb();
-    const [user] = await db
-      .select({
-        id: users.id,
-        email: users.email,
-        name: users.name,
-        avatarUrl: users.avatarUrl,
-        googleId: users.googleId,
-        passwordHash: users.passwordHash,
-        createdAt: users.createdAt,
-        lastLoginAt: users.lastLoginAt,
-      })
-      .from(users)
-      .where(eq(users.id, session.sub))
-      .limit(1);
+    const user = await db.user.findUnique({
+      where: { id: session.sub },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        avatarUrl: true,
+        googleId: true,
+        passwordHash: true,
+        createdAt: true,
+        lastLoginAt: true,
+      },
+    });
 
     if (!user) {
       const response = NextResponse.json(

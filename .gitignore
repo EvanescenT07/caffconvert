@@ -5,7 +5,13 @@ node_modules/
 .env.*.local
 artifacts/
 worker/node_modules/
-drizzle/
+worker/.venv/
+worker/**/__pycache__/
+worker/*.pyc
+worker/.env
+worker/.env.local
+worker/.vercel/
+src/generated/prisma/
 *.tsbuildinfo
 .DS_Store
 next-env.d.ts

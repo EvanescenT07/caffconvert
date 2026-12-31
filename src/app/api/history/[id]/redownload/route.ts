@@ -1,7 +1,5 @@
-import { and, eq } from "drizzle-orm";
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
-import { conversionJobs } from "@/lib/db/schema";
 import { AppError, isAppError, toErrorResponse } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { signDownloadToken } from "@/lib/security/jwt";
@@ -10,7 +8,7 @@ import {
   computeRequesterHash,
   extractClientIp,
 } from "@/lib/security/rate-limit";
-import { dispatchWorkerJob } from "@/lib/worker-client";
+import { dispatchWorkerJob, isWorkerConfigured } from "@/lib/worker-client";
 import {
   NO_STORE_HEADERS,
   assertValidUuid,
@@ -20,6 +18,8 @@ import {
   assertPlatformEnabled,
   isJobActiveAndDownloadable,
 } from "@/app/api/_lib/job-helpers";
+
+export const maxDuration = 300;
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -35,17 +35,13 @@ export async function POST(
     assertValidUuid(id);
 
     const db = getDb();
-    const [job] = await db
-      .select()
-      .from(conversionJobs)
-      .where(
-        and(
-          eq(conversionJobs.id, id),
-          eq(conversionJobs.userId, session.sub),
-          eq(conversionJobs.isHidden, false)
-        )
-      )
-      .limit(1);
+    const job = await db.conversionJob.findFirst({
+      where: {
+        id,
+        userId: session.sub,
+        isHidden: false,
+      },
+    });
 
     if (!job) {
       throw new AppError("NOT_FOUND", 404, "History item not found.");
@@ -70,6 +66,14 @@ export async function POST(
       );
     }
 
+    if (!isWorkerConfigured()) {
+      throw new AppError(
+        "WORKER_UNAVAILABLE",
+        503,
+        "Media worker is not configured."
+      );
+    }
+
     await assertPlatformEnabled(db, job.platform);
 
     const requesterHash = computeRequesterHash(extractClientIp(request));
@@ -79,9 +83,8 @@ export async function POST(
       isAuthenticated: true,
     });
 
-    const [clonedJob] = await db
-      .insert(conversionJobs)
-      .values({
+    const clonedJob = await db.conversionJob.create({
+      data: {
         userId: session.sub,
         platform: job.platform,
         sourceUrl: job.sourceUrl,
@@ -94,55 +97,57 @@ export async function POST(
         status: "queued",
         progressPct: 0,
         requesterHash,
-      })
-      .returning({ id: conversionJobs.id });
+      },
+      select: { id: true },
+    });
 
-    try {
-      await dispatchWorkerJob({
-        jobId: clonedJob.id,
-        url: job.sourceUrl,
-        platform: job.platform,
-        outputFormat: job.outputFormat,
-        quality: job.quality,
-      });
-    } catch (dispatchError) {
-      const errorCode = isAppError(dispatchError)
-        ? dispatchError.code
-        : "WORKER_UNAVAILABLE";
-      const errorMessage = isAppError(dispatchError)
-        ? dispatchError.message
-        : "Media worker is unavailable.";
+    const jobId = clonedJob.id;
+    const jobPayload = {
+      jobId,
+      url: job.sourceUrl,
+      platform: job.platform,
+      outputFormat: job.outputFormat,
+      quality: job.quality,
+    };
 
+    // Keep the serverless invocation alive for the awaited worker call while returning 202 immediately.
+    after(async () => {
       try {
-        await db
-          .update(conversionJobs)
-          .set({
-            status: "failed",
-            errorCode,
-            errorMessage,
-            updatedAt: new Date(),
-          })
-          .where(eq(conversionJobs.id, clonedJob.id));
-      } catch (updateError) {
-        logger.warn(
-          "Failed marking reconvert job as failed after worker error",
-          { jobId: clonedJob.id },
-          updateError
-        );
-      }
+        await dispatchWorkerJob(jobPayload);
+      } catch (dispatchError) {
+        const errorCode = isAppError(dispatchError)
+          ? dispatchError.code
+          : "WORKER_UNAVAILABLE";
+        const errorMessage = isAppError(dispatchError)
+          ? dispatchError.message
+          : "Media worker is unavailable.";
 
-      if (isAppError(dispatchError)) {
-        throw dispatchError;
+        logger.error("Background reconvert dispatch failed", { jobId, errorCode }, dispatchError);
+
+        try {
+          await db.conversionJob.updateMany({
+            where: {
+              id: jobId,
+              status: { in: ["queued", "processing"] },
+            },
+            data: {
+              status: "failed",
+              errorCode,
+              errorMessage,
+            },
+          });
+        } catch (updateError) {
+          logger.warn(
+            "Failed marking reconvert job as failed after worker error",
+            { jobId },
+            updateError
+          );
+        }
       }
-      throw new AppError(
-        "WORKER_UNAVAILABLE",
-        503,
-        "Media worker failed to accept the reconversion job."
-      );
-    }
+    });
 
     return NextResponse.json(
-      { mode: "reconvert", jobId: clonedJob.id },
+      { mode: "reconvert", jobId },
       { status: 202, headers: NO_STORE_HEADERS }
     );
   } catch (error) {

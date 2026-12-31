@@ -1,8 +1,6 @@
-import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { users } from "@/lib/db/schema";
 import { AppError, toErrorResponse } from "@/lib/errors";
 import { setAuthCookies } from "@/lib/security/cookies";
 import { isGmailAddress } from "@/lib/security/jwt";
@@ -37,11 +35,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     const db = getDb();
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(eq(users.email, email))
-      .limit(1);
+    const user = await db.user.findUnique({ where: { email } });
 
     if (!user) {
       throw new AppError("INVALID_CREDENTIALS", 401, "Invalid email or password.");
@@ -63,12 +57,11 @@ export async function POST(request: Request): Promise<NextResponse> {
       throw new AppError("INVALID_CREDENTIALS", 401, "Invalid email or password.");
     }
 
-    const sessionResult = await db.transaction(async (tx) => {
-      const [updatedUser] = await tx
-        .update(users)
-        .set({ lastLoginAt: new Date() })
-        .where(eq(users.id, user.id))
-        .returning();
+    const sessionResult = await db.$transaction(async (tx) => {
+      const updatedUser = await tx.user.update({
+        where: { id: user.id },
+        data: { lastLoginAt: new Date() },
+      });
 
       const tokens = await issueSessionTokens(tx, updatedUser);
       return { user: updatedUser, tokens };

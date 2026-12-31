@@ -24,6 +24,10 @@ export {
   type GlassCardProps,
 } from "./components/GlassCard";
 export {
+  MotionReveal,
+  type MotionRevealProps,
+} from "./components/MotionReveal";
+export {
   PlatformTabs,
   type PlatformTabItem,
   type PlatformTabsProps,

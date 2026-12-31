@@ -1,8 +1,7 @@
-import { desc } from "drizzle-orm";
 import type { Metadata } from "next";
 import { WarningCircle } from "@phosphor-icons/react/ssr";
+import { MotionReveal } from "@/design-system/components/MotionReveal";
 import { getDb, isDatabaseConfigured } from "@/lib/db";
-import { changelogEntries } from "@/lib/db/schema";
 import { id } from "@/lib/i18n/id";
 import { logger } from "@/lib/logger";
 import type { ChangelogEntryDto } from "@/lib/types/domain";
@@ -32,16 +31,16 @@ async function loadChangelogEntries(): Promise<ChangelogLoadResult> {
 
   try {
     const db = getDb();
-    const rows = await db
-      .select({
-        id: changelogEntries.id,
-        version: changelogEntries.version,
-        title: changelogEntries.title,
-        summary: changelogEntries.summary,
-        publishedAt: changelogEntries.publishedAt,
-      })
-      .from(changelogEntries)
-      .orderBy(desc(changelogEntries.publishedAt), desc(changelogEntries.id));
+    const rows = await db.changelogEntry.findMany({
+      select: {
+        id: true,
+        version: true,
+        title: true,
+        summary: true,
+        publishedAt: true,
+      },
+      orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+    });
 
     return {
       kind: "ready",
@@ -115,31 +114,33 @@ export default async function ChangelogPage() {
         </section>
       ) : (
         <ol className="relative space-y-6 border-l border-[color:var(--border-subtle)] pl-6 sm:pl-8">
-          {result.entries.map((entry) => (
+          {result.entries.map((entry, index) => (
             <li key={entry.id} className="relative">
               <span
                 aria-hidden="true"
                 className="absolute top-6 -left-[29px] h-2.5 w-2.5 rounded-full border-2 border-[color:var(--accent-primary)] bg-[color:var(--surface-solid)] sm:-left-[37px]"
               />
-              <article className="rounded-[14px] border border-[color:var(--border-subtle)] bg-[color:var(--surface-solid)] p-5 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold tabular-nums text-[color:var(--accent-text)]">
-                    {/^v/i.test(entry.version) ? entry.version : `v${entry.version}`}
-                  </span>
-                  <time
-                    dateTime={entry.publishedAt}
-                    className="font-mono text-xs tabular-nums text-[color:var(--text-secondary)]"
-                  >
-                    {formatPublishedDate(entry.publishedAt)}
-                  </time>
-                </div>
-                <h2 className="mt-2 text-base font-bold tracking-[-0.015em] text-[color:var(--text-primary)] sm:text-lg">
-                  {entry.title}
-                </h2>
-                <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[color:var(--text-secondary)]">
-                  {entry.summary}
-                </p>
-              </article>
+              <MotionReveal delay={Math.min(index, 5) * 0.045} y={12}>
+                <article className="rounded-[14px] border border-[color:var(--border-subtle)] bg-[color:var(--surface-solid)] p-5 sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-semibold tabular-nums text-[color:var(--accent-text)]">
+                      {/^v/i.test(entry.version) ? entry.version : `v${entry.version}`}
+                    </span>
+                    <time
+                      dateTime={entry.publishedAt}
+                      className="font-mono text-xs tabular-nums text-[color:var(--text-secondary)]"
+                    >
+                      {formatPublishedDate(entry.publishedAt)}
+                    </time>
+                  </div>
+                  <h2 className="mt-2 text-base font-bold tracking-[-0.015em] text-[color:var(--text-primary)] sm:text-lg">
+                    {entry.title}
+                  </h2>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[color:var(--text-secondary)]">
+                    {entry.summary}
+                  </p>
+                </article>
+              </MotionReveal>
             </li>
           ))}
         </ol>

@@ -1,7 +1,5 @@
-import { and, eq, inArray } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
-import { conversionJobs } from "@/lib/db/schema";
 import { AppError, toErrorResponse } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { getSessionFromRequest } from "@/lib/security/cookies";
@@ -16,6 +14,7 @@ import {
   isJobActiveAndDownloadable,
   resolveEffectiveStatus,
   resolveJobStage,
+  toSafeNumber,
   verifyJobOwnership,
 } from "@/app/api/_lib/job-helpers";
 
@@ -33,11 +32,7 @@ export async function GET(
 
     const session = await getSessionFromRequest(request);
     const db = getDb();
-    const [job] = await db
-      .select()
-      .from(conversionJobs)
-      .where(eq(conversionJobs.id, id))
-      .limit(1);
+    const job = await db.conversionJob.findUnique({ where: { id } });
 
     if (!job) {
       throw new AppError("NOT_FOUND", 404, "Conversion job not found.");
@@ -52,15 +47,10 @@ export async function GET(
 
     if (job.status === "completed" && effectiveStatus === "expired") {
       try {
-        await db
-          .update(conversionJobs)
-          .set({ status: "expired", updatedAt: new Date(nowMs) })
-          .where(
-            and(
-              eq(conversionJobs.id, job.id),
-              eq(conversionJobs.status, "completed")
-            )
-          );
+        await db.conversionJob.updateMany({
+          where: { id: job.id, status: "completed" },
+          data: { status: "expired" },
+        });
       } catch (error) {
         logger.warn("Failed persisting expired job status", { jobId: job.id }, error);
       }
@@ -87,7 +77,7 @@ export async function GET(
       status: effectiveStatus,
       progressPct: job.progressPct,
       stage: resolveJobStage(effectiveStatus, job.progressPct),
-      fileSizeBytes: job.fileSizeBytes,
+      fileSizeBytes: toSafeNumber(job.fileSizeBytes),
       downloadUrl,
       errorCode: job.errorCode,
       errorMessage: job.errorMessage,
@@ -115,17 +105,16 @@ export async function DELETE(
 
     const session = await getSessionFromRequest(request);
     const db = getDb();
-    const [job] = await db
-      .select({
-        id: conversionJobs.id,
-        userId: conversionJobs.userId,
-        requesterHash: conversionJobs.requesterHash,
-        status: conversionJobs.status,
-        expiresAt: conversionJobs.expiresAt,
-      })
-      .from(conversionJobs)
-      .where(eq(conversionJobs.id, id))
-      .limit(1);
+    const job = await db.conversionJob.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        userId: true,
+        requesterHash: true,
+        status: true,
+        expiresAt: true,
+      },
+    });
 
     if (!job) {
       throw new AppError("NOT_FOUND", 404, "Conversion job not found.");
@@ -135,23 +124,19 @@ export async function DELETE(
       throw new AppError("FORBIDDEN", 403, "You do not have access to this job.");
     }
 
-    const [cancelled] = await db
-      .update(conversionJobs)
-      .set({
+    const cancelled = await db.conversionJob.updateMany({
+      where: {
+        id: job.id,
+        status: { in: ["queued", "processing"] },
+      },
+      data: {
         status: "cancelled",
         errorCode: "CANCELLED",
         errorMessage: "Job cancelled by user.",
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(conversionJobs.id, job.id),
-          inArray(conversionJobs.status, ["queued", "processing"])
-        )
-      )
-      .returning({ id: conversionJobs.id, status: conversionJobs.status });
+      },
+    });
 
-    if (cancelled) {
+    if (cancelled.count > 0) {
       try {
         await requestWorkerCancel(job.id);
       } catch (error) {

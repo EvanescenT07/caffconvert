@@ -143,7 +143,7 @@ export const id = {
         id: "duration-limit",
         question: "Berapa batas durasi dan ukuran file maksimal?",
         answer:
-          "Saat ini batas pemrosesan worker diatur hingga 2 jam durasi atau ukuran hasil 500 MB per job. Konten live aktif, video privat, dan media ber-DRM tidak dapat diproses.",
+          "Tidak ada batas durasi tetap selama proses selesai dalam batas waktu server 5 menit. Batas ukuran file adalah 235 MB untuk video YouTube atau audio konversi MP3 dan 350 MB untuk unduhan langsung seperti TikTok MP4 atau Instagram Story. Konten live aktif, video privat, dan media ber-DRM tidak dapat diproses.",
       },
       {
         id: "tiktok-watermark",
@@ -302,6 +302,7 @@ export const id = {
     INVALID_URL: "Tautan tidak valid. Pastikan memakai https:// dari YouTube, TikTok, atau Instagram Story.",
     UNSUPPORTED_OR_PRIVATE: "Tautan tidak didukung, bersifat privat, atau sudah tidak tersedia.",
     DURATION_EXCEEDED: "Durasi media melebihi batas maksimal yang diizinkan.",
+    FILE_TOO_LARGE: "Ukuran file melebihi batas aman server (maks. 235 MB untuk video YouTube/audio konversi, 350 MB untuk unduhan langsung). Pilih kualitas yang lebih kecil.",
     RATE_LIMITED: "Terlalu banyak permintaan dalam waktu singkat. Tunggu sebentar lalu ulangi.",
     PLATFORM_DISABLED: "Platform ini sedang dinonaktifkan sementara untuk pemeliharaan.",
     UNAUTHORIZED: "Sesi kamu tidak valid atau sudah berakhir. Silakan masuk ulang.",

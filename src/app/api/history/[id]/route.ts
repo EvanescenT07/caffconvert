@@ -1,7 +1,5 @@
-import { and, eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
-import { conversionJobs } from "@/lib/db/schema";
 import { AppError, toErrorResponse } from "@/lib/errors";
 import {
   NO_STORE_HEADERS,
@@ -23,24 +21,21 @@ export async function DELETE(
     assertValidUuid(id);
 
     const db = getDb();
-    const [updated] = await db
-      .update(conversionJobs)
-      .set({ isHidden: true, updatedAt: new Date() })
-      .where(
-        and(
-          eq(conversionJobs.id, id),
-          eq(conversionJobs.userId, session.sub),
-          eq(conversionJobs.isHidden, false)
-        )
-      )
-      .returning({ id: conversionJobs.id });
+    const updated = await db.conversionJob.updateMany({
+      where: {
+        id,
+        userId: session.sub,
+        isHidden: false,
+      },
+      data: { isHidden: true },
+    });
 
-    if (!updated) {
+    if (updated.count === 0) {
       throw new AppError("NOT_FOUND", 404, "History item not found.");
     }
 
     return NextResponse.json(
-      { id: updated.id, deleted: true },
+      { id, deleted: true },
       { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (error) {

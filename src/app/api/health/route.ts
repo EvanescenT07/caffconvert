@@ -1,7 +1,5 @@
-import { asc } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { checkDbConnection, getDb } from "@/lib/db";
-import { platformHealth } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
 import type {
   PlatformHealthItem,
@@ -25,10 +23,9 @@ export async function GET(): Promise<NextResponse> {
   let platforms: PlatformHealthItem[] = [];
   if (database === "connected") {
     try {
-      const rows = await getDb()
-        .select()
-        .from(platformHealth)
-        .orderBy(asc(platformHealth.platform));
+      const rows = await getDb().platformHealth.findMany({
+        orderBy: { platform: "asc" },
+      });
 
       platforms = rows.map((row) => ({
         platform: row.platform,

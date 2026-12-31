@@ -2,11 +2,13 @@
 
 import * as Accordion from "@radix-ui/react-accordion";
 import { CaretDown } from "@phosphor-icons/react";
+import { MotionReveal } from "@/design-system/components/MotionReveal";
 import { id } from "@/lib/i18n/id";
 
 export function OperationalFaq() {
   return (
-    <section aria-labelledby="faq-heading" className="w-full min-w-0">
+    <MotionReveal y={12} className="w-full min-w-0">
+      <section aria-labelledby="faq-heading" className="w-full min-w-0">
       <div className="mb-8 max-w-2xl space-y-2">
         <h2
           id="faq-heading"
@@ -37,12 +39,15 @@ export function OperationalFaq() {
                 />
               </Accordion.Trigger>
             </Accordion.Header>
-            <Accordion.Content className="border-t border-[color:var(--border-subtle)] px-5 py-4 text-sm leading-relaxed text-[color:var(--text-secondary)]">
-              {item.answer}
+            <Accordion.Content className="cc-accordion-content">
+              <div className="border-t border-[color:var(--border-subtle)] px-5 py-4 text-sm leading-relaxed text-[color:var(--text-secondary)]">
+                {item.answer}
+              </div>
             </Accordion.Content>
           </Accordion.Item>
         ))}
       </Accordion.Root>
     </section>
+    </MotionReveal>
   );
 }

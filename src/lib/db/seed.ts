@@ -1,6 +1,5 @@
-import { eq } from "drizzle-orm";
-import { getDb } from "@/lib/db";
-import { changelogEntries, platformHealth } from "@/lib/db/schema";
+import "dotenv/config";
+import { getDb, type DbClient } from "@/lib/db";
 import { logger } from "@/lib/logger";
 
 const INITIAL_PLATFORMS = [
@@ -32,26 +31,33 @@ const INITIAL_CHANGELOG = {
 };
 
 async function runSeed(): Promise<void> {
-  const db = getDb();
+  let db: DbClient | null = null;
+  try {
+    db = getDb();
 
-  for (const entry of INITIAL_PLATFORMS) {
-    await db
-      .insert(platformHealth)
-      .values(entry)
-      .onConflictDoNothing({ target: platformHealth.platform });
+    for (const entry of INITIAL_PLATFORMS) {
+      await db.platformHealth.upsert({
+        where: { platform: entry.platform },
+        create: entry,
+        update: {},
+      });
+    }
+
+    const existingChangelog = await db.changelogEntry.findFirst({
+      where: { version: INITIAL_CHANGELOG.version },
+      select: { id: true },
+    });
+
+    if (!existingChangelog) {
+      await db.changelogEntry.create({ data: INITIAL_CHANGELOG });
+    }
+
+    logger.info("Seed completed successfully");
+  } finally {
+    if (db) {
+      await db.$disconnect();
+    }
   }
-
-  const existingChangelog = await db
-    .select({ id: changelogEntries.id })
-    .from(changelogEntries)
-    .where(eq(changelogEntries.version, INITIAL_CHANGELOG.version))
-    .limit(1);
-
-  if (existingChangelog.length === 0) {
-    await db.insert(changelogEntries).values(INITIAL_CHANGELOG);
-  }
-
-  logger.info("Seed completed successfully");
 }
 
 runSeed()

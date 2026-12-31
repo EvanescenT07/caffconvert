@@ -1,7 +1,5 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
-import { refreshTokens, users } from "@/lib/db/schema";
 import { isAppError, toErrorResponse } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import {
@@ -48,27 +46,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const db = getDb();
 
     // Return reuse status instead of throwing inside the transaction so mass revocation commits.
-    const outcome = await db.transaction(async (tx) => {
-      const [tokenRow] = await tx
-        .select()
-        .from(refreshTokens)
-        .where(eq(refreshTokens.tokenHash, tokenHash))
-        .limit(1);
+    const outcome = await db.$transaction(async (tx) => {
+      const tokenRow = await tx.refreshToken.findUnique({
+        where: { tokenHash },
+      });
 
       if (!tokenRow || tokenRow.userId !== jwtPayload.sub) {
         return { kind: "invalid" as const };
       }
 
       if (tokenRow.revokedAt !== null) {
-        await tx
-          .update(refreshTokens)
-          .set({ revokedAt: now })
-          .where(
-            and(
-              eq(refreshTokens.userId, tokenRow.userId),
-              isNull(refreshTokens.revokedAt)
-            )
-          );
+        await tx.refreshToken.updateMany({
+          where: { userId: tokenRow.userId, revokedAt: null },
+          data: { revokedAt: now },
+        });
         return { kind: "reused" as const, userId: tokenRow.userId };
       }
 
@@ -76,32 +67,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         return { kind: "expired" as const };
       }
 
-      const [revoked] = await tx
-        .update(refreshTokens)
-        .set({ revokedAt: now })
-        .where(
-          and(eq(refreshTokens.id, tokenRow.id), isNull(refreshTokens.revokedAt))
-        )
-        .returning({ id: refreshTokens.id });
+      const revoked = await tx.refreshToken.updateMany({
+        where: { id: tokenRow.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
 
-      if (!revoked) {
-        await tx
-          .update(refreshTokens)
-          .set({ revokedAt: now })
-          .where(
-            and(
-              eq(refreshTokens.userId, tokenRow.userId),
-              isNull(refreshTokens.revokedAt)
-            )
-          );
+      if (revoked.count === 0) {
+        await tx.refreshToken.updateMany({
+          where: { userId: tokenRow.userId, revokedAt: null },
+          data: { revokedAt: now },
+        });
         return { kind: "reused" as const, userId: tokenRow.userId };
       }
 
-      const [user] = await tx
-        .select()
-        .from(users)
-        .where(eq(users.id, tokenRow.userId))
-        .limit(1);
+      const user = await tx.user.findUnique({
+        where: { id: tokenRow.userId },
+      });
 
       if (!user) {
         return { kind: "invalid" as const };

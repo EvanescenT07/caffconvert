@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, count, eq, gte, inArray } from "drizzle-orm";
 import type { DbClient } from "@/lib/db";
-import { conversionJobs } from "@/lib/db/schema";
 import { AppError } from "@/lib/errors";
 
 const METADATA_WINDOW_MS = 60_000;
@@ -79,25 +77,28 @@ export interface JobLimitParams {
 export async function checkJobCreationLimits(db: DbClient, params: JobLimitParams): Promise<void> {
   const windowStart = new Date(Date.now() - JOB_WINDOW_MS);
   const useUserScope = params.isAuthenticated && params.userId !== null;
-  const scopeFilter = useUserScope
-    ? eq(conversionJobs.userId, params.userId!)
-    : eq(conversionJobs.requesterHash, params.requesterHash);
+  const scopeWhere = useUserScope
+    ? { userId: params.userId! }
+    : { requesterHash: params.requesterHash };
 
   const windowLimit = useUserScope ? JOB_WINDOW_LIMIT_AUTH : JOB_WINDOW_LIMIT_GUEST;
   const activeLimit = useUserScope ? ACTIVE_JOB_LIMIT_AUTH : ACTIVE_JOB_LIMIT_GUEST;
 
-  const [recentResult, activeResult] = await Promise.all([
-    db
-      .select({ total: count() })
-      .from(conversionJobs)
-      .where(and(scopeFilter, gte(conversionJobs.createdAt, windowStart))),
-    db
-      .select({ total: count() })
-      .from(conversionJobs)
-      .where(and(scopeFilter, inArray(conversionJobs.status, ["queued", "processing"]))),
+  const [recentCount, activeCount] = await Promise.all([
+    db.conversionJob.count({
+      where: {
+        ...scopeWhere,
+        createdAt: { gte: windowStart },
+      },
+    }),
+    db.conversionJob.count({
+      where: {
+        ...scopeWhere,
+        status: { in: ["queued", "processing"] },
+      },
+    }),
   ]);
 
-  const recentCount = Number(recentResult[0]?.total ?? 0);
   if (recentCount >= windowLimit) {
     throw new AppError("RATE_LIMITED", 429, "Conversion quota exceeded for the current 10-minute window.", {
       retryAfterSec: 60,
@@ -105,7 +106,6 @@ export async function checkJobCreationLimits(db: DbClient, params: JobLimitParam
     });
   }
 
-  const activeCount = Number(activeResult[0]?.total ?? 0);
   if (activeCount >= activeLimit) {
     throw new AppError("RATE_LIMITED", 429, "Too many active conversion jobs running concurrently.", {
       retryAfterSec: 15,

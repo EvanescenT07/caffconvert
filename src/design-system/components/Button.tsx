@@ -17,13 +17,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-[color:var(--accent-cta)] text-white border border-transparent hover:bg-[color:var(--accent-cta-hover)] active:translate-y-px",
+    "bg-[color:var(--accent-cta)] text-white border border-transparent hover:bg-[color:var(--accent-cta-hover)] active:scale-[0.985]",
   secondary:
-    "bg-[color:var(--surface-solid)] text-[color:var(--text-primary)] border border-[color:var(--border-control)] hover:bg-[color:var(--surface-subtle)] active:translate-y-px",
+    "bg-[color:var(--surface-solid)] text-[color:var(--text-primary)] border border-[color:var(--border-control)] hover:bg-[color:var(--surface-subtle)] active:scale-[0.985]",
   ghost:
-    "bg-transparent text-[color:var(--text-primary)] border border-transparent hover:bg-[color:var(--surface-subtle)] active:translate-y-px",
+    "bg-transparent text-[color:var(--text-primary)] border border-transparent hover:bg-[color:var(--surface-subtle)] active:scale-[0.985]",
   danger:
-    "bg-[color:var(--status-error-bg)] text-[color:var(--status-error-fg)] border border-[color:var(--status-error-fg)]/35 hover:border-[color:var(--status-error-fg)]/60 active:translate-y-px",
+    "bg-[color:var(--status-error-bg)] text-[color:var(--status-error-fg)] border border-[color:var(--status-error-fg)]/35 hover:border-[color:var(--status-error-fg)]/60 active:scale-[0.985]",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -55,7 +55,7 @@ export function Button({
       disabled={isDisabled}
       aria-busy={isLoading || undefined}
       className={cn(
-        "inline-flex shrink-0 cursor-pointer items-center justify-center font-semibold tracking-[-0.01em] whitespace-nowrap transition-[background-color,border-color,color,transform,opacity] duration-150 select-none disabled:cursor-not-allowed disabled:opacity-60 disabled:active:translate-y-0",
+        "inline-flex shrink-0 cursor-pointer items-center justify-center font-semibold tracking-[-0.01em] whitespace-nowrap transition-[background-color,border-color,color,transform,opacity] duration-150 select-none disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100",
         variantClasses[variant],
         sizeClasses[size],
         fullWidth && "w-full",
