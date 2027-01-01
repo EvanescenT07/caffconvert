@@ -7,7 +7,7 @@ Single-screen web media converter and downloader for public **YouTube** (MP3/MP4
 CaffConvert is split into two Vercel-deployable services so media extraction and muxing stay isolated from the web app:
 
 1. **Web App & API Gateway (Vercel, Bun Runtime):** Next.js 16 (App Router, strict TypeScript), Tailwind CSS v4, Radix UI, Motion (`motion/react`), Phosphor Icons, `jose` (JWT), and **Prisma ORM 7** (`@prisma/adapter-pg` + `pg`) backed by **Prisma Postgres**. Dispatches worker jobs inside Next.js `after()` (`maxDuration = 300`) so clients receive an immediate `202` response while the serverless worker runs to completion.
-2. **Media Worker Service (`worker/`, Python 3.12 + FastAPI on Vercel Fluid Compute):** HTTP API powered by `yt-dlp[default]` (includes `yt-dlp-ejs`), `deno` (JS runtime for YouTube EJS challenges), `imageio-ffmpeg`, `boto3`, `PyJWT`, and `httpx`. Uploads finished files to **Cloudflare R2** and sends throttled progress and terminal status updates to `/api/internal/worker-webhook` signed with a Service JWT (`HS256`).
+2. **Media Worker Service (`worker/`, Python 3.12 + FastAPI on Vercel Fluid Compute):** HTTP API powered by `yt-dlp[default]` (includes `yt-dlp-ejs`), `nodejs-wheel` (Node.js bundled inside `site-packages/nodejs_wheel/bin/node` for YouTube EJS challenges), `imageio-ffmpeg`, `boto3`, `PyJWT`, and `httpx`. Uploads finished files to **Cloudflare R2** and sends throttled progress and terminal status updates to `/api/internal/worker-webhook` signed with a Service JWT (`HS256`).
 
 Access modes:
 
@@ -148,7 +148,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8080
 ```
 
-`imageio-ffmpeg` bundles an `ffmpeg` binary and the `deno` package bundles the Deno JS runtime required by `yt-dlp[default]` (`yt-dlp-ejs`) for YouTube challenge solving, so no separate system-level installs are needed.
+`imageio-ffmpeg` bundles an `ffmpeg` binary and `nodejs-wheel` bundles Node.js inside `site-packages/nodejs_wheel/bin/node` for `yt-dlp[default]` (`yt-dlp-ejs`) YouTube challenge solving, so no separate system-level installs are needed.
 
 ### `WORKER_BASE_URL` and `WEBHOOK_URL`
 
@@ -165,7 +165,7 @@ Deploy the repository as **two separate Vercel projects**:
    - Add the remaining root environment variables from `.env.example`, setting `NEXT_PUBLIC_APP_URL` to the web app URL and `WORKER_BASE_URL` to the deployed worker HTTPS URL.
 2. **Media Worker project (Root Directory: `worker`):**
    - Select the **FastAPI** application preset. `worker/pyproject.toml` specifies `entrypoint = "app.main:app"` and `worker/vercel.json` enables Fluid Compute with `maxDuration: 300`.
-   - Set `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` in the worker project environment variables. It is recommended because `deno`, `imageio-ffmpeg`, `boto3`, and `yt-dlp[default]` together can approach or exceed the standard 500 MB Python bundle limit.
+   - Set `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` in the worker project environment variables. It is recommended because `nodejs-wheel`, `imageio-ffmpeg`, `boto3`, and `yt-dlp[default]` together can approach or exceed the standard 500 MB Python bundle limit.
    - Configure `WORKER_JWT_SECRET` (must match the web app exactly), `WEBHOOK_URL` (`https://<web-domain>/api/internal/worker-webhook`), and `R2_*` variables (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`).
    - Optional: set `YTDLP_COOKIES_B64` (base64-encoded Netscape `cookies.txt`), `YTDLP_PROXY` (outbound proxy URL), and `YTDLP_PLAYER_CLIENTS` (comma-separated YouTube clients such as `tv,mweb,web`) to mitigate datacenter IP bot checks on YouTube or Instagram.
 3. After running database migrations (`bun run db:migrate` or `bun run db:push`) and seeding (`bun run db:seed`), verify `/api/health` on the web app and `/health` on the worker.
