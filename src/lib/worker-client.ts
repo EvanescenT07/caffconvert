@@ -53,14 +53,19 @@ function getWorkerBaseUrl(): string {
 }
 
 async function parseWorkerError(response: Response): Promise<AppError> {
+  let rawText = "";
+  let codeCandidate: unknown;
+  let messageCandidate: unknown;
+
   try {
-    const body = (await response.json()) as {
+    rawText = await response.text();
+    const body = JSON.parse(rawText) as {
       error?: { code?: string; message?: string };
       code?: string;
       message?: string;
     };
-    const codeCandidate = body.error?.code ?? body.code;
-    const messageCandidate = body.error?.message ?? body.message;
+    codeCandidate = body.error?.code ?? body.code;
+    messageCandidate = body.error?.message ?? body.message;
     if (
       typeof codeCandidate === "string" &&
       FORWARDED_WORKER_ERROR_CODES.has(codeCandidate as ErrorCode)
@@ -76,6 +81,13 @@ async function parseWorkerError(response: Response): Promise<AppError> {
       logger.warn("Failed parsing worker error body", { status: response.status }, error);
     }
   }
+
+  logger.warn("Worker returned non-OK response", {
+    status: response.status,
+    workerCode: typeof codeCandidate === "string" ? codeCandidate : null,
+    workerMessage: typeof messageCandidate === "string" ? messageCandidate.slice(0, 300) : null,
+    bodyPreview: rawText.slice(0, 300),
+  });
 
   return new AppError("WORKER_UNAVAILABLE", 503, "Media worker failed to process the request.");
 }
