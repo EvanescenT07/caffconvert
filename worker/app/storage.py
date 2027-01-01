@@ -212,6 +212,9 @@ def purge_stale_work_dirs(work_dir: str, max_age_sec: int = 900) -> None:
         return
 
     for entry in entries:
+        # Keep Deno's compiled cache intact across warm Fluid Compute invocations.
+        if entry.name == "_deno_cache":
+            continue
         try:
             if entry.is_dir() and entry.stat().st_mtime < cutoff:
                 shutil.rmtree(entry)

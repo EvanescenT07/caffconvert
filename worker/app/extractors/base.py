@@ -6,6 +6,7 @@ import errno
 import os
 from pathlib import Path
 import re
+import shutil
 import threading
 from typing import Any
 from urllib.parse import urlsplit
@@ -26,6 +27,9 @@ ENOSPC_ERROR_MESSAGE = (
     "Temporary server disk limit (500 MB) reached while processing this file. "
     "Try a lower quality."
 )
+
+_deno_resolved = False
+_cached_deno_bin: str | None = None
 
 
 class JobCancelledError(Exception):
@@ -164,19 +168,76 @@ def resolve_ffmpeg_location() -> str:
         ) from exc
 
 
-def write_cookies_file(job_dir: str) -> str | None:
-    encoded = os.getenv("YTDLP_COOKIES_B64", "").strip()
-    if not encoded:
-        return None
+def resolve_deno_location(work_dir: str) -> str | None:
+    global _deno_resolved, _cached_deno_bin
+
+    deno_cache_dir = Path(work_dir) / "_deno_cache"
     try:
-        decoded = base64.b64decode(encoded, validate=True)
+        deno_cache_dir.mkdir(parents=True, exist_ok=True)
+        os.environ["DENO_DIR"] = str(deno_cache_dir)
+    except OSError as exc:
+        logger.warn("ytdlp_deno_cache_init_failed", path=str(deno_cache_dir), error=exc)
+
+    if _deno_resolved:
+        return _cached_deno_bin
+
+    found_bin: str | None = None
+    try:
+        import deno
+
+        found_bin = deno.find_deno_bin()
+    except (ImportError, FileNotFoundError, RuntimeError, OSError):
+        found_bin = None
+
+    if not found_bin:
+        found_bin = shutil.which("deno")
+
+    _cached_deno_bin = found_bin
+    _deno_resolved = True
+    if found_bin:
+        logger.info("ytdlp_js_runtime_resolved", runtime="deno", found=True)
+    else:
+        logger.warn("ytdlp_js_runtime_missing", runtime="deno")
+    return found_bin
+
+
+def write_cookies_file(job_dir: str) -> str | None:
+    raw = os.getenv("YTDLP_COOKIES_B64", "")
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+
+    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ("\"", "'"):
+        cleaned = cleaned[1:-1]
+    compact = re.sub(r"\s+", "", cleaned)
+    if not compact:
+        return None
+
+    try:
+        decoded = base64.b64decode(compact, validate=True)
     except (binascii.Error, ValueError) as exc:
-        logger.warn("ytdlp_cookies_invalid_base64", error=exc)
+        logger.warn("ytdlp_cookies_invalid_base64", rawLen=len(raw), error=exc)
+        return None
+
+    cookie_text = decoded.decode("utf-8", errors="replace")
+    cookie_count = 0
+    for line in cookie_text.splitlines():
+        stripped = line.strip()
+        if not stripped or (
+            stripped.startswith("#") and not stripped.startswith("#HttpOnly_")
+        ):
+            continue
+        if len(stripped.split("\t")) >= 7:
+            cookie_count += 1
+
+    if cookie_count == 0:
+        logger.warn("ytdlp_cookies_empty_payload", bytes=len(decoded))
         return None
 
     Path(job_dir).mkdir(parents=True, exist_ok=True)
     cookie_path = Path(job_dir) / "cookies.txt"
     cookie_path.write_bytes(decoded)
+    logger.info("ytdlp_cookies_loaded", bytes=len(decoded), cookieCount=cookie_count)
     return str(cookie_path)
 
 
@@ -214,6 +275,7 @@ def map_ytdlp_error(error: BaseException, platform: str) -> WorkerError:
     if is_enospc_error(error):
         return WorkerError("FILE_TOO_LARGE", 422, ENOSPC_ERROR_MESSAGE)
 
+    logger.warn("ytdlp_extraction_error", platform=platform, detail=str(error)[:500])
     message = str(error).lower()
 
     if "file is larger than max-filesize" in message or "max-filesize" in message:
@@ -247,7 +309,6 @@ def map_ytdlp_error(error: BaseException, platform: str) -> WorkerError:
     if "unsupported url" in message:
         return WorkerError("INVALID_URL", 400, "Unsupported media URL.")
 
-    logger.warn("ytdlp_extraction_error", platform=platform, detail=str(error)[:400])
     return WorkerError("EXTRACTION_FAILED", 502, "Failed to process media with yt-dlp.")
 
 
@@ -255,6 +316,7 @@ def _build_base_opts(
     *,
     limits: WorkerLimits,
     max_bytes: int | None = None,
+    enforce_max_filesize: bool = True,
     cookie_file: str | None = None,
     ffmpeg_location: str | None = None,
 ) -> dict[str, Any]:
@@ -265,12 +327,28 @@ def _build_base_opts(
         "no_warnings": True,
         "socket_timeout": 20,
         "keepvideo": False,
-        "max_filesize": effective_limit,
+        "cachedir": False,
     }
+    if enforce_max_filesize:
+        opts["max_filesize"] = effective_limit
     if cookie_file:
         opts["cookiefile"] = cookie_file
     if ffmpeg_location:
         opts["ffmpeg_location"] = ffmpeg_location
+
+    deno_bin = resolve_deno_location(limits.work_dir)
+    if deno_bin:
+        opts["js_runtimes"] = {"deno": {"path": deno_bin}}
+
+    proxy = os.getenv("YTDLP_PROXY", "").strip()
+    if proxy:
+        opts["proxy"] = proxy
+
+    raw_clients = os.getenv("YTDLP_PLAYER_CLIENTS", "")
+    clients = [client.strip() for client in raw_clients.split(",") if client.strip()]
+    if clients:
+        opts["extractor_args"] = {"youtube": {"player_client": clients}}
+
     return opts
 
 
@@ -284,7 +362,12 @@ def extract_info_safe(
     if cancel_event is not None and cancel_event.is_set():
         raise JobCancelledError()
 
-    opts = _build_base_opts(limits=limits, cookie_file=cookie_file)
+    # Do not apply max_filesize during metadata lookup so users can still pick MP3 or smaller video formats.
+    opts = _build_base_opts(
+        limits=limits,
+        enforce_max_filesize=False,
+        cookie_file=cookie_file,
+    )
     opts["skip_download"] = True
 
     try:
