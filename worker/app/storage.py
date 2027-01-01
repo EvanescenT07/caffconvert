@@ -17,6 +17,7 @@ WEBHOOK_TIMEOUT_SEC = 10.0
 WEBHOOK_BACKOFF_SEC = (0.5, 1.5)
 WEBHOOK_TITLE_MAX_LEN = 500
 WEBHOOK_ERROR_MESSAGE_MAX_LEN = 1000
+PRESERVED_CACHE_DIRS = frozenset({"_deno_cache", "_ytdlp_cache", "_js_bin"})
 
 _cached_s3_client: Any | None = None
 _cached_s3_account_id: str | None = None
@@ -212,8 +213,8 @@ def purge_stale_work_dirs(work_dir: str, max_age_sec: int = 900) -> None:
         return
 
     for entry in entries:
-        # Keep Deno's compiled cache intact across warm Fluid Compute invocations.
-        if entry.name == "_deno_cache":
+        # Keep JS runtime and yt-dlp caches intact across warm Fluid Compute invocations.
+        if entry.name in PRESERVED_CACHE_DIRS:
             continue
         try:
             if entry.is_dir() and entry.stat().st_mtime < cutoff:
